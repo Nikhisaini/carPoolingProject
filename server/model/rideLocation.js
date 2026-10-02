@@ -43,6 +43,18 @@ const rideLocationSchema = new mongoose.Schema(
       required: true,
     },
 
+    location: {
+      type: {
+        type: String,
+        enum: ["Point"],
+        default: "Point",
+      },
+      coordinates: {
+        type: [Number],
+        required: true,
+      },
+    },
+
     placeId: {
       type: String,
       trim: true,
@@ -57,6 +69,10 @@ const rideLocationSchema = new mongoose.Schema(
 
 rideLocationSchema.index({
   city: 1,
+});
+
+rideLocationSchema.index({
+  location: "2dsphere",
 });
 
 const RideLocation = mongoose.model(

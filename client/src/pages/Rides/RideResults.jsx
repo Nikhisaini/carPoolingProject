@@ -15,6 +15,10 @@ import { useLocation, useNavigate } from "react-router-dom";
 import api from "@/services/Api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import Map, { Marker, Source, Layer } from "react-map-gl/mapbox";
+import "mapbox-gl/dist/mapbox-gl.css";
+
+const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 
 function RideResults() {
   const location = useLocation();
@@ -23,6 +27,10 @@ function RideResults() {
     location.state || {};
   const from = departureLocation?.city;
   const to = destinationLocation?.city;
+  const fromLat = departureLocation?.latitude;
+  const fromLng = departureLocation?.longitude;
+  const toLat = destinationLocation?.latitude;
+  const toLng = destinationLocation?.longitude;
   const date = travelDate;
   const [rides, setRides] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -34,6 +42,7 @@ function RideResults() {
     totalPages: 0,
     hasNextPage: false,
   });
+  const [hoveredRideId, setHoveredRideId] = useState(null);
 
   useEffect(() => {
     if (!from || !to || !date || !seats) {
@@ -47,8 +56,10 @@ function RideResults() {
       setErrorMessage("");
       const res = await api.get("/ride/search", {
         params: {
-          from,
-          to,
+          fromLat,
+          fromLng,
+          toLat,
+          toLng,
           date,
           seats,
           page,
@@ -85,6 +96,14 @@ function RideResults() {
     }
     getRides(1);
   }, [from, to, date, seats]);
+
+  useEffect(() => {
+    if (!from || !to || !date || !seats) {
+      return;
+    }
+    getRides(1);
+  }, [from, to, date, seats]);
+
   const handlePreviousPage = () => {
     if (pagination.page <= 1) {
       return;
@@ -114,17 +133,61 @@ function RideResults() {
 
   const formattedSearchDate = new Date(`${date}T00:00:00`);
 
+  const getMapBounds = () => {
+    if (rides.length === 0) {
+      if (fromLat && fromLng) {
+        return [
+          [fromLng - 0.05, fromLat - 0.05],
+          [fromLng + 0.05, fromLat + 0.05]
+        ];
+      }
+      return [
+        [72.8, 18.9],
+        [77.2, 28.6]
+      ]; // Default approx India bounds
+    }
+
+    let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;
+    rides.forEach(ride => {
+      const dLng = ride.departureLocationId?.longitude;
+      const dLat = ride.departureLocationId?.latitude;
+      
+      if (dLng !== undefined) { minLng = Math.min(minLng, dLng); maxLng = Math.max(maxLng, dLng); }
+      if (dLat !== undefined) { minLat = Math.min(minLat, dLat); maxLat = Math.max(maxLat, dLat); }
+    });
+
+    if (minLng === Infinity) return null;
+    
+    // add padding if points are too close
+    if (maxLng - minLng < 0.02) {
+      minLng -= 0.02;
+      maxLng += 0.02;
+    }
+    if (maxLat - minLat < 0.02) {
+      minLat -= 0.02;
+      maxLat += 0.02;
+    }
+    
+    return [
+      [minLng, minLat],
+      [maxLng, maxLat]
+    ];
+  };
+
+  const mapBounds = getMapBounds();
+
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-7">
-        <p className="text-sm font-medium text-blue-600">Search results</p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
-          Available rides
-        </h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Choose a ride that works best for you.
-        </p>
-      </div>
+    <div className="flex w-full flex-col lg:flex-row lg:h-[calc(100vh-64px)]">
+      <div className="flex-1 overflow-y-auto px-4 py-8 sm:px-6 lg:px-8 lg:w-1/2 xl:w-5/12">
+        <div className="mb-7">
+          <p className="text-sm font-medium text-blue-600">Search results</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+            Available rides
+          </h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Choose a ride that works best for you.
+          </p>
+        </div>
 
       <Card className="mb-5 border-gray-200 shadow-sm">
         <CardContent className="p-4">
@@ -231,7 +294,10 @@ function RideResults() {
             return (
               <Card
                 key={ride._id}
-                className="border-gray-200 shadow-sm transition hover:border-gray-300 hover:shadow-md"
+                onMouseEnter={() => setHoveredRideId(ride._id)}
+                onMouseLeave={() => setHoveredRideId(null)}
+                className={`border-gray-200 shadow-sm transition hover:border-gray-300 hover:shadow-md cursor-pointer ${hoveredRideId === ride._id ? "ring-2 ring-blue-500 border-transparent" : ""}`}
+                onClick={() => handleViewRide(ride._id)}
               >
                 <CardContent className="p-4 sm:p-5">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
@@ -326,7 +392,6 @@ function RideResults() {
 
                       <Button
                         type="button"
-                        onClick={() => handleViewRide(ride._id)}
                         className="h-9 gap-1.5 rounded-lg px-4"
                       >
                         View ride
@@ -384,6 +449,57 @@ function RideResults() {
           </Button>
         </div>
       )}
+      </div>
+
+      <div className="hidden lg:block lg:w-1/2 xl:w-7/12 bg-slate-50 relative border-l border-slate-200">
+        {mapBounds && (
+          <Map
+            key={`map-${rides.length}-${mapBounds[0][0]}`}
+            initialViewState={{
+              bounds: mapBounds,
+              fitBoundsOptions: { padding: 80 }
+            }}
+            mapStyle="mapbox://styles/mapbox/streets-v12"
+            mapboxAccessToken={MAPBOX_TOKEN}
+          >
+            {rides.map(ride => {
+              const dLng = ride.departureLocationId?.longitude;
+              const dLat = ride.departureLocationId?.latitude;
+              const isHovered = hoveredRideId === ride._id;
+              
+              if (!dLng || !dLat) return null;
+
+              return (
+                <React.Fragment key={`map-markers-${ride._id}`}>
+                  <Marker longitude={dLng} latitude={dLat} anchor="center">
+                    <div 
+                      className={`relative flex items-center justify-center cursor-pointer bg-white pl-1.5 pr-2.5 py-1.5 rounded-full shadow-md border transition-all ${isHovered ? 'z-20 border-blue-500 scale-105 shadow-lg' : 'z-10 border-gray-200 hover:scale-105'}`}
+                      onMouseEnter={() => setHoveredRideId(ride._id)}
+                      onMouseLeave={() => setHoveredRideId(null)}
+                      onClick={() => handleViewRide(ride._id)}
+                    >
+                      {ride.ownerId?.profileImage ? (
+                        <img 
+                          src={`http://localhost:8081/${ride.ownerId.profileImage}`} 
+                          alt="driver" 
+                          className="w-5 h-5 rounded-full object-cover mr-1.5" 
+                        />
+                      ) : (
+                        <div className="flex w-5 h-5 items-center justify-center rounded-full bg-blue-100 text-[10px] font-semibold text-blue-600 mr-1.5">
+                          {ride.ownerId?.firstName?.charAt(0) || "U"}
+                        </div>
+                      )}
+                      <span className="font-semibold text-gray-900 text-xs">
+                        ₹{ride.pricePerSeat}
+                      </span>
+                    </div>
+                  </Marker>
+                </React.Fragment>
+              );
+            })}
+          </Map>
+        )}
+      </div>
     </div>
   );
 }

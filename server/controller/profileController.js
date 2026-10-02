@@ -35,10 +35,10 @@ const updateProfile = async (req, res) => {
   try {
     const userId = req.user._id;
     const { firstName, lastName, gender, dob } = req.body;
-    if (!gender || !["Male", "Femail", "Other"].includes(gender)) {
+    if (!gender || !["Male", "Female", "Other"].includes(gender)) {
       return res.status(400).json({
         success: false,
-        message: "Pleace select a valid gender.",
+        message: "Please select a valid gender.",
       });
     }
 

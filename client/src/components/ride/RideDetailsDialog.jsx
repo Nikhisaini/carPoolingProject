@@ -28,6 +28,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import api from "@/services/Api";
 import { toast } from "sonner";
 import { getImageUrl } from "@/lib/utils";
+import Map, { Marker, Source, Layer } from "react-map-gl/mapbox";
+import "mapbox-gl/dist/mapbox-gl.css";
+
+const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 
 function RideDetailsDialog({ rideId, open, onOpenChange }) {
   const navigate = useNavigate();
@@ -35,6 +39,7 @@ function RideDetailsDialog({ rideId, open, onOpenChange }) {
   const [loading, setLoading] = useState(false);
   const [followStates, setFollowStates] = useState({});
   const [followLoading, setFollowLoading] = useState({});
+  const [routeCoords, setRouteCoords] = useState(null);
 
   useEffect(() => {
     if (!open || !rideId) return;
@@ -49,7 +54,30 @@ function RideDetailsDialog({ rideId, open, onOpenChange }) {
           throw new Error(res.data?.message || "Failed to fetch ride");
         }
 
-        setRide(res.data.ride);
+        const fetchedRide = res.data.ride;
+        setRide(fetchedRide);
+
+        if (
+          fetchedRide.departureLocationId?.longitude &&
+          fetchedRide.destinationLocationId?.longitude
+        ) {
+          const depLng = fetchedRide.departureLocationId.longitude;
+          const depLat = fetchedRide.departureLocationId.latitude;
+          const destLng = fetchedRide.destinationLocationId.longitude;
+          const destLat = fetchedRide.destinationLocationId.latitude;
+
+          try {
+            const mapboxRes = await fetch(
+              `https://api.mapbox.com/directions/v5/mapbox/driving/${depLng},${depLat};${destLng},${destLat}?geometries=geojson&access_token=${MAPBOX_TOKEN}`
+            );
+            const mapboxData = await mapboxRes.json();
+            if (mapboxData.routes && mapboxData.routes.length > 0) {
+              setRouteCoords(mapboxData.routes[0].geometry);
+            }
+          } catch (e) {
+            console.error("Mapbox Routing Error:", e);
+          }
+        }
       } catch (error) {
         console.error("Get Ride Details Error:", error);
       } finally {
@@ -296,57 +324,103 @@ function RideDetailsDialog({ rideId, open, onOpenChange }) {
                 <section>
                   <h3 className="mb-3 text-sm font-semibold">Route</h3>
 
-                  <div className="rounded-2xl border p-4">
-                    <div className="flex gap-3">
-                      <div className="flex flex-col items-center">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50">
-                          <MapPin className="h-4 w-4 text-blue-600" />
-                        </div>
-
-                        <div className="my-1 h-10 border-l border-dashed border-slate-300" />
-
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50">
-                          <MapPin className="h-4 w-4 text-blue-600" />
-                        </div>
+                  <div className="overflow-hidden rounded-2xl border">
+                    {ride.departureLocationId?.latitude && ride.destinationLocationId?.latitude ? (
+                      <div className="h-64 w-full bg-slate-100">
+                        <Map
+                          initialViewState={{
+                            bounds: [
+                              [
+                                Math.min(ride.departureLocationId.longitude, ride.destinationLocationId.longitude) - 0.02,
+                                Math.min(ride.departureLocationId.latitude, ride.destinationLocationId.latitude) - 0.02
+                              ],
+                              [
+                                Math.max(ride.departureLocationId.longitude, ride.destinationLocationId.longitude) + 0.02,
+                                Math.max(ride.departureLocationId.latitude, ride.destinationLocationId.latitude) + 0.02
+                              ]
+                            ],
+                            fitBoundsOptions: { padding: 40 }
+                          }}
+                          mapStyle="mapbox://styles/mapbox/streets-v12"
+                          mapboxAccessToken={MAPBOX_TOKEN}
+                          interactive={false}
+                        >
+                          <Marker longitude={ride.departureLocationId.longitude} latitude={ride.departureLocationId.latitude} color="#10b981" />
+                          <Marker longitude={ride.destinationLocationId.longitude} latitude={ride.destinationLocationId.latitude} color="#ef4444" />
+                          
+                          {routeCoords && (
+                            <Source id="route" type="geojson" data={routeCoords}>
+                              <Layer 
+                                id="route-line" 
+                                type="line" 
+                                paint={{
+                                  "line-color": "#2563eb",
+                                  "line-width": 4,
+                                  "line-opacity": 0.8
+                                }} 
+                              />
+                            </Source>
+                          )}
+                        </Map>
                       </div>
+                    ) : (
+                      <div className="flex h-64 items-center justify-center bg-slate-50 text-sm text-muted-foreground">
+                        Map not available
+                      </div>
+                    )}
+                    
+                    <div className="bg-white p-4">
+                      <div className="flex gap-3">
+                        <div className="flex flex-col items-center">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50">
+                            <MapPin className="h-4 w-4 text-blue-600" />
+                          </div>
 
-                      <div className="min-w-0 flex-1 space-y-6">
-                        <div>
-                          <p className="text-xs text-muted-foreground">
-                            Departure
-                          </p>
+                          <div className="my-1 h-10 border-l border-dashed border-slate-300" />
 
-                          <p className="mt-1 font-semibold">
-                            {ride.departureLocationId?.address || "--"}
-                          </p>
-
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {ride.departureLocationId?.city},{" "}
-                            {ride.departureLocationId?.state}
-                          </p>
-
-                          <p className="mt-1 text-xs font-semibold text-blue-600">
-                            {formatTime(ride.departureAt)}
-                          </p>
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50">
+                            <MapPin className="h-4 w-4 text-blue-600" />
+                          </div>
                         </div>
 
-                        <div>
-                          <p className="text-xs text-muted-foreground">
-                            Destination
-                          </p>
+                        <div className="min-w-0 flex-1 space-y-6">
+                          <div>
+                            <p className="text-xs text-muted-foreground">
+                              Departure
+                            </p>
 
-                          <p className="mt-1 font-semibold">
-                            {ride.destinationLocationId?.address || "--"}
-                          </p>
+                            <p className="mt-1 font-semibold">
+                              {ride.departureLocationId?.address || "--"}
+                            </p>
 
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {ride.destinationLocationId?.city},{" "}
-                            {ride.destinationLocationId?.state}
-                          </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {ride.departureLocationId?.city},{" "}
+                              {ride.departureLocationId?.state}
+                            </p>
 
-                          <p className="mt-1 text-xs font-semibold text-blue-600">
-                            {formatTime(ride.estimatedArrivalAt)}
-                          </p>
+                            <p className="mt-1 text-xs font-semibold text-blue-600">
+                              {formatTime(ride.departureAt)}
+                            </p>
+                          </div>
+
+                          <div>
+                            <p className="text-xs text-muted-foreground">
+                              Destination
+                            </p>
+
+                            <p className="mt-1 font-semibold">
+                              {ride.destinationLocationId?.address || "--"}
+                            </p>
+
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {ride.destinationLocationId?.city},{" "}
+                              {ride.destinationLocationId?.state}
+                            </p>
+
+                            <p className="mt-1 text-xs font-semibold text-blue-600">
+                              {formatTime(ride.estimatedArrivalAt)}
+                            </p>
+                          </div>
                         </div>
                       </div>
                     </div>

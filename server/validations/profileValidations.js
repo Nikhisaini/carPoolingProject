@@ -1,4 +1,4 @@
-const allowedGender = ["Male", "Femail", "Other"];
+const allowedGender = ["Male", "Female", "Other"];
 const profileVlaidation = (req, res, next) => {
   const { gender, dob } = req.body;
 
@@ -28,10 +28,11 @@ const profileVlaidation = (req, res, next) => {
     });
   }
   const today = new Date();
-  if (!birthDate > today) {
+  today.setHours(0, 0, 0, 0);
+  if (birthDate > today) {
     return res.status(400).json({
       success: false,
-      message: "Cate of birth cannot be in the future.",
+      message: "Date of birth cannot be in the future.",
     });
   }
   let age = today.getFullYear() - birthDate.getFullYear();
@@ -47,7 +48,7 @@ const profileVlaidation = (req, res, next) => {
   if (age < 18) {
     return res.status(400).json({
       success: false,
-      message: "You must be at least 10 years old",
+      message: "You must be at least 18 years old",
     });
   }
   next();

@@ -121,7 +121,6 @@ function MyVehicle() {
   return (
     <div className="min-h-[calc(100vh-72px)] bg-slate-50/60 pb-16 pt-8">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* Top Header & Action */}
         <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <div className="flex items-center gap-2">
@@ -153,7 +152,6 @@ function MyVehicle() {
           </Button>
         </div>
 
-        {/* Feedback Messages */}
         {errorMessage && (
           <div className="mb-6 flex items-center justify-between rounded-xl border border-red-200 bg-red-50/90 p-4 text-sm font-medium text-red-800 shadow-sm">
             <span>{errorMessage}</span>
@@ -180,7 +178,6 @@ function MyVehicle() {
           </div>
         )}
 
-        {/* Loading State */}
         {loading ? (
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((i) => (
@@ -202,7 +199,6 @@ function MyVehicle() {
             ))}
           </div>
         ) : vehicles.length === 0 ? (
-          /* Modern Empty State */
           <div className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white px-6 py-16 text-center shadow-sm">
             <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-blue-50/80 ring-8 ring-blue-50/40">
               <Car className="h-10 w-10 text-blue-600" />
@@ -228,7 +224,6 @@ function MyVehicle() {
             </div>
           </div>
         ) : (
-          /* Vehicle Cards Grid */
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {vehicles.map((vehicle) => {
               const isApproved = vehicle.verificationStatus === "Approved";
@@ -242,7 +237,6 @@ function MyVehicle() {
                   key={vehicle._id}
                   className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-slate-300 hover:shadow-lg"
                 >
-                  {/* Card Media Header */}
                   <div
                     className="relative h-52 w-full cursor-pointer overflow-hidden bg-slate-900"
                     onClick={() => navigate(`/vehicle/${vehicle._id}`)}
@@ -268,10 +262,8 @@ function MyVehicle() {
                       <Car className="h-16 w-16 text-slate-700" />
                     </div>
 
-                    {/* Dark gradient overlay for contrast */}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-black/30 pointer-events-none" />
 
-                    {/* Verification Status Badge */}
                     <div className="absolute left-3 top-3">
                       <Badge
                         variant="outline"
@@ -285,7 +277,6 @@ function MyVehicle() {
                       </Badge>
                     </div>
 
-                    {/* Quick Menu Dropdown */}
                     <div
                       className="absolute right-3 top-3"
                       onClick={(e) => e.stopPropagation()}
@@ -332,7 +323,6 @@ function MyVehicle() {
                       </DropdownMenu>
                     </div>
 
-                    {/* Category & Color Pill on bottom of image */}
                     <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between">
                       <span className="rounded-lg bg-black/50 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md">
                         {vehicle.licenceCategoryId?.name || "Car"}
@@ -346,9 +336,7 @@ function MyVehicle() {
                     </div>
                   </div>
 
-                  {/* Card Body */}
                   <div className="flex flex-1 flex-col p-5">
-                    {/* Brand & Model */}
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <h2
@@ -364,7 +352,6 @@ function MyVehicle() {
                         )}
                       </div>
 
-                      {/* Number Plate Graphic Pill */}
                       <div className="flex shrink-0 items-center overflow-hidden rounded border border-slate-300 bg-slate-50 px-2 py-0.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.05)]">
                         <span className="mr-1 text-[9px] font-bold text-blue-700">
                           IND
@@ -375,7 +362,6 @@ function MyVehicle() {
                       </div>
                     </div>
 
-                    {/* Specs Grid */}
                     <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-50/80 p-3 text-xs text-slate-600">
                       <div className="flex items-center gap-2">
                         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-white text-blue-600 shadow-2xs">
@@ -414,7 +400,6 @@ function MyVehicle() {
                       </div>
                     </div>
 
-                    {/* Bottom Action Section */}
                     <div className="mt-5 pt-3 border-t border-slate-100 flex items-center gap-2">
                       {isApproved ? (
                         <Button
@@ -455,7 +440,6 @@ function MyVehicle() {
         )}
       </div>
 
-      {/* Delete Confirmation Modal */}
       <AlertDialog
         open={!!confirmDeleteId}
         onOpenChange={(open) => !open && setConfirmDeleteId(null)}

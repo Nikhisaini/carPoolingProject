@@ -20,6 +20,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import api from "@/services/Api";
 
+const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
+
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -47,6 +49,8 @@ function PublishRideReview() {
   const [loadingVehicle, setLoadingVehicle] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [estimatedArrivalAt, setEstimatedArrivalAt] = useState(null);
+  const [calculatingArrival, setCalculatingArrival] = useState(false);
 
   useEffect(() => {
     if (
@@ -104,6 +108,37 @@ function PublishRideReview() {
     }
   }, [vehicleId]);
 
+  useEffect(() => {
+    const calculateArrivalTime = async () => {
+      if (!departureLocation?.latitude || !destinationLocation?.latitude || !departureAt) return;
+      
+      try {
+        setCalculatingArrival(true);
+        const depLng = departureLocation.longitude;
+        const depLat = departureLocation.latitude;
+        const destLng = destinationLocation.longitude;
+        const destLat = destinationLocation.latitude;
+        
+        const mapboxRes = await fetch(
+          `https://api.mapbox.com/directions/v5/mapbox/driving/${depLng},${depLat};${destLng},${destLat}?access_token=${MAPBOX_TOKEN}`
+        );
+        const mapboxData = await mapboxRes.json();
+        
+        if (mapboxData.routes && mapboxData.routes.length > 0) {
+          const durationSeconds = mapboxData.routes[0].duration;
+          const arrivalDate = new Date(new Date(departureAt).getTime() + durationSeconds * 1000);
+          setEstimatedArrivalAt(arrivalDate.toISOString());
+        }
+      } catch (error) {
+        console.error("Arrival calculation error:", error);
+      } finally {
+        setCalculatingArrival(false);
+      }
+    };
+    
+    calculateArrivalTime();
+  }, [departureLocation, destinationLocation, departureAt]);
+
   const departureDate = departureAt ? new Date(departureAt) : null;
 
   const handlePublish = async () => {
@@ -141,6 +176,7 @@ function PublishRideReview() {
         },
 
         departureAt,
+        estimatedArrivalAt,
         totalSeats: Number(totalSeats),
         pricePerSeat: Number(pricePerSeat),
         bookingMode: "AUTO",
@@ -330,6 +366,25 @@ function PublishRideReview() {
               <p className="mt-1 font-semibold text-gray-900">
                 {departureDate && format(departureDate, "hh:mm a")}
               </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3">
+            <Clock className="mt-0.5 h-5 w-5 text-gray-500" />
+
+            <div>
+              <p className="text-xs text-gray-500">Est. Arrival time</p>
+
+              {calculatingArrival ? (
+                <div className="mt-1 flex items-center gap-2 text-sm text-gray-500">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Calculating...
+                </div>
+              ) : (
+                <p className="mt-1 font-semibold text-gray-900">
+                  {estimatedArrivalAt ? format(new Date(estimatedArrivalAt), "hh:mm a") : "--"}
+                </p>
+              )}
             </div>
           </div>
         </CardContent>

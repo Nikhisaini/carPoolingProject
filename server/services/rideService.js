@@ -12,30 +12,21 @@ const normalizeCity = (value) => {
 };
 
 const searchRides = async ({
-  departureCity,
-  destinationCity,
+  departureLat,
+  departureLng,
+  destinationLat,
+  destinationLng,
   travelDate,
   requestedSeats,
   page = 1,
   limit = 10,
 }) => {
-  const departureCityNormalized = normalizeCity(departureCity);
-  const destinationCityNormalized = normalizeCity(destinationCity);
-
-  if (!departureCityNormalized || !destinationCityNormalized) {
-    return {
-      rides: [],
-      pagination: {
-        page: 1,
-        limit: 10,
-        totalRides: 0,
-        totalPages: 0,
-        hasNextPage: false,
-      },
-    };
-  }
-
-  if (departureCityNormalized === destinationCityNormalized) {
+  if (
+    !Number.isFinite(departureLat) ||
+    !Number.isFinite(departureLng) ||
+    !Number.isFinite(destinationLat) ||
+    !Number.isFinite(destinationLng)
+  ) {
     return {
       rides: [],
       pagination: {
@@ -81,63 +72,27 @@ const searchRides = async ({
 
   const skip = (safePage - 1) * safeLimit;
 
-  const departureRegex = new RegExp(
-    departureCityNormalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-    "i",
-  );
-  const destinationRegex = new RegExp(
-    destinationCityNormalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-    "i",
-  );
+  // Find locations within 20km radius (20 / 6378.1 for radians in centerSphere)
+  const radiusInRadians = 20 / 6378.1;
 
-  const locations = await RideLocation.find({
-    $or: [
-      {
-        cityNormalized: {
-          $in: [departureCityNormalized, destinationCityNormalized],
-        },
-      },
-      { cityNormalized: departureRegex },
-      { cityNormalized: destinationRegex },
-      { address: departureRegex },
-      { address: destinationRegex },
-      { placeName: departureRegex },
-      { placeName: destinationRegex },
-    ],
-  })
-    .select(
-      "_id city cityNormalized state country address placeName latitude longitude placeId",
-    )
-    .lean();
-
-  const departureLocationIds = [];
-  const destinationLocationIds = [];
-
-  for (const location of locations) {
-    const locCity = location.cityNormalized || "";
-    const locAddr = (location.address || "").toLowerCase();
-    const locPlace = (location.placeName || "").toLowerCase();
-
-    if (
-      locCity === departureCityNormalized ||
-      locCity.includes(departureCityNormalized) ||
-      departureCityNormalized.includes(locCity) ||
-      locAddr.includes(departureCityNormalized) ||
-      locPlace.includes(departureCityNormalized)
-    ) {
-      departureLocationIds.push(location._id);
+  const departureLocations = await RideLocation.find({
+    location: {
+      $geoWithin: {
+        $centerSphere: [[departureLng, departureLat], radiusInRadians],
+      }
     }
+  }).select("_id").lean();
 
-    if (
-      locCity === destinationCityNormalized ||
-      locCity.includes(destinationCityNormalized) ||
-      destinationCityNormalized.includes(locCity) ||
-      locAddr.includes(destinationCityNormalized) ||
-      locPlace.includes(destinationCityNormalized)
-    ) {
-      destinationLocationIds.push(location._id);
+  const destinationLocations = await RideLocation.find({
+    location: {
+      $geoWithin: {
+        $centerSphere: [[destinationLng, destinationLat], radiusInRadians],
+      }
     }
-  }
+  }).select("_id").lean();
+
+  const departureLocationIds = departureLocations.map(loc => loc._id);
+  const destinationLocationIds = destinationLocations.map(loc => loc._id);
 
   if (
     departureLocationIds.length === 0 ||

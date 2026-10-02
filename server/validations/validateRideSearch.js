@@ -1,32 +1,49 @@
 const validateRideSearch = ({
-  from,
-  to,
+  fromLat,
+  fromLng,
+  toLat,
+  toLng,
   date,
   seats,
   page = 1,
   limit = 10,
 }) => {
-  if (!from || typeof from !== "string" || !from.trim()) {
+  const dLat = Number(fromLat);
+  const dLng = Number(fromLng);
+  const destLat = Number(toLat);
+  const destLng = Number(toLng);
+
+  if (!Number.isFinite(dLat) || !Number.isFinite(dLng)) {
     return {
       success: false,
-      message: "Departure city is required",
+      message: "Departure coordinates are required and must be valid",
     };
   }
 
-  if (!to || typeof to !== "string" || !to.trim()) {
+  if (!Number.isFinite(destLat) || !Number.isFinite(destLng)) {
     return {
       success: false,
-      message: "Destination city is required",
+      message: "Destination coordinates are required and must be valid",
     };
   }
 
-  const departureCity = from.trim();
-  const destinationCity = to.trim();
+  // Calculate rough distance to prevent same location search (Haversine)
+  const R = 6371;
+  const radLat = ((destLat - dLat) * Math.PI) / 180;
+  const radLon = ((destLng - dLng) * Math.PI) / 180;
+  const a =
+    Math.sin(radLat / 2) * Math.sin(radLat / 2) +
+    Math.cos((dLat * Math.PI) / 180) *
+      Math.cos((destLat * Math.PI) / 180) *
+      Math.sin(radLon / 2) *
+      Math.sin(radLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const distanceKm = R * c;
 
-  if (departureCity.toLowerCase() === destinationCity.toLowerCase()) {
+  if (distanceKm < 1.5) {
     return {
       success: false,
-      message: "Departure and destination cities cannot be the same",
+      message: "Departure and destination must be at least 1.5 km apart",
     };
   }
 
@@ -111,8 +128,10 @@ const validateRideSearch = ({
   return {
     success: true,
     data: {
-      departureCity,
-      destinationCity,
+      departureLat: dLat,
+      departureLng: dLng,
+      destinationLat: destLat,
+      destinationLng: destLng,
       travelDate,
       seats: seatsNumber,
       page: pageNumber,

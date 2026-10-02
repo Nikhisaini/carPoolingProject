@@ -372,6 +372,10 @@ const publishRide = async (req, res) => {
         placeName: departureLocation.placeName?.trim() || "",
         latitude: depLat,
         longitude: depLon,
+        location: {
+          type: "Point",
+          coordinates: [depLon, depLat],
+        },
         placeId: departureLocation.placeId?.trim() || "",
       });
       await departureLocationDoc.save(opts);
@@ -385,6 +389,10 @@ const publishRide = async (req, res) => {
         placeName: destinationLocation.placeName?.trim() || "",
         latitude: destLat,
         longitude: destLon,
+        location: {
+          type: "Point",
+          coordinates: [destLon, destLat],
+        },
         placeId: destinationLocation.placeId?.trim() || "",
       });
       await destinationLocationDoc.save(opts);
@@ -688,11 +696,13 @@ const getRideById = async (req, res) => {
 
 const searchRides = async (req, res) => {
   try {
-    const { from, to, date, seats, page = 1, limit = 10 } = req.query;
+    const { fromLat, fromLng, toLat, toLng, date, seats, page = 1, limit = 10 } = req.query;
 
     const validation = validateRideSearch({
-      from,
-      to,
+      fromLat,
+      fromLng,
+      toLat,
+      toLng,
       date,
       seats,
       page,
@@ -707,8 +717,10 @@ const searchRides = async (req, res) => {
     }
 
     const result = await searchRidesService({
-      departureCity: validation.data.departureCity,
-      destinationCity: validation.data.destinationCity,
+      departureLat: validation.data.departureLat,
+      departureLng: validation.data.departureLng,
+      destinationLat: validation.data.destinationLat,
+      destinationLng: validation.data.destinationLng,
       travelDate: validation.data.travelDate,
       requestedSeats: validation.data.seats,
       page: validation.data.page,

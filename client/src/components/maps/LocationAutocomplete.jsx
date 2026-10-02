@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useMapsLibrary } from "@vis.gl/react-google-maps";
 import { MapPin } from "lucide-react";
+
+const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 
 const normalizeCity = (value) => {
   return (
@@ -8,70 +9,19 @@ const normalizeCity = (value) => {
   );
 };
 
-const getComponent = (components, types) => {
-  for (const type of types) {
-    const component = components.find((item) => item.types?.includes(type));
-
-    if (component?.longText) {
-      return component.longText.trim();
-    }
-  }
-
-  return "";
-};
-
-const getCityFromPlace = (components, displayName) => {
-  const locality = getComponent(components, [
-    "locality",
-    "postal_town",
-    "sublocality_level_1",
-    "sublocality",
-  ]);
-
-  if (locality) {
-    return locality;
-  }
-
-  const administrativeArea = getComponent(components, [
-    "administrative_area_level_2",
-  ]);
-
-  if (administrativeArea) {
-    return administrativeArea
-      .replace(/\s+Division$/i, "")
-      .replace(/\s+District$/i, "")
-      .trim();
-  }
-
-  const fallback = displayName?.trim() || "";
-
-  return fallback;
-};
-
 function LocationAutocomplete({
   label,
   placeholder = "Search location",
   onPlaceSelect,
 }) {
-  const places = useMapsLibrary("places");
-
   const [inputValue, setInputValue] = useState("");
   const [suggestions, setSuggestions] = useState([]);
-  const [sessionToken, setSessionToken] = useState(null);
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const containerRef = useRef(null);
   const selectedPlaceRef = useRef(false);
   const requestIdRef = useRef(0);
-
-  useEffect(() => {
-    if (!places) {
-      return;
-    }
-
-    setSessionToken(new places.AutocompleteSessionToken());
-  }, [places]);
 
   useEffect(() => {
     const handleOutsideClick = (event) => {
@@ -85,7 +35,6 @@ function LocationAutocomplete({
     };
 
     document.addEventListener("mousedown", handleOutsideClick);
-
     return () => {
       document.removeEventListener("mousedown", handleOutsideClick);
     };
@@ -97,7 +46,7 @@ function LocationAutocomplete({
       return;
     }
 
-    if (!places || !inputValue.trim() || !sessionToken) {
+    if (!inputValue.trim() || !MAPBOX_TOKEN) {
       setSuggestions([]);
       setIsOpen(false);
       return;
@@ -116,30 +65,23 @@ function LocationAutocomplete({
       try {
         setIsLoading(true);
 
-        const request = {
-          input: inputValue.trim(),
-          includedRegionCodes: ["in"],
-          sessionToken,
-        };
-
-        const { suggestions } =
-          await places.AutocompleteSuggestion.fetchAutocompleteSuggestions(
-            request,
-          );
+        const response = await fetch(
+          `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(
+            inputValue.trim()
+          )}.json?access_token=${MAPBOX_TOKEN}&country=in&types=place,locality,neighborhood,address,poi`
+        );
+        const data = await response.json();
 
         if (cancelled || currentRequestId !== requestIdRef.current) {
           return;
         }
 
-        const validSuggestions = (suggestions || []).filter(
-          (suggestion) => suggestion.placePrediction,
-        );
-
+        const validSuggestions = data.features || [];
         setSuggestions(validSuggestions);
         setIsOpen(validSuggestions.length > 0);
       } catch (error) {
         if (!cancelled) {
-          console.error("Google Places Autocomplete Error:", error);
+          console.error("Mapbox Autocomplete Error:", error);
           setSuggestions([]);
           setIsOpen(false);
         }
@@ -150,13 +92,13 @@ function LocationAutocomplete({
       }
     };
 
-    const timeoutId = setTimeout(getSuggestions, 250);
+    const timeoutId = setTimeout(getSuggestions, 300);
 
     return () => {
       cancelled = true;
       clearTimeout(timeoutId);
     };
-  }, [places, inputValue, sessionToken]);
+  }, [inputValue]);
 
   const handleInputChange = (event) => {
     const newValue = event.target.value;
@@ -170,84 +112,46 @@ function LocationAutocomplete({
     }
   };
 
-  const handleSelect = async (suggestion) => {
-    try {
-      const placePrediction = suggestion?.placePrediction;
+  const handleSelect = (feature) => {
+    setIsOpen(false);
+    setSuggestions([]);
 
-      if (!placePrediction) {
-        return;
+    const [longitude, latitude] = feature.center;
+    
+    let city = feature.text;
+    let state = "";
+    let country = "India";
+
+    if (feature.context) {
+      const regionContext = feature.context.find((c) => c.id.startsWith("region"));
+      if (regionContext) state = regionContext.text;
+
+      const countryContext = feature.context.find((c) => c.id.startsWith("country"));
+      if (countryContext) country = countryContext.text;
+      
+      const placeContext = feature.context.find((c) => c.id.startsWith("place"));
+      if (placeContext && !feature.id.startsWith("place")) {
+         city = placeContext.text;
       }
-
-      setIsOpen(false);
-      setSuggestions([]);
-      requestIdRef.current += 1;
-      setIsLoading(true);
-
-      const place = placePrediction.toPlace();
-
-      await place.fetchFields({
-        fields: [
-          "id",
-          "displayName",
-          "formattedAddress",
-          "location",
-          "addressComponents",
-        ],
-      });
-
-      const location = place.location;
-
-      if (!location) {
-        console.error("Selected place has no location");
-        return;
-      }
-
-      const addressComponents = place.addressComponents || [];
-
-      const city = getCityFromPlace(
-        addressComponents,
-        place.displayName || place.formattedAddress,
-      );
-
-      const state = getComponent(addressComponents, [
-        "administrative_area_level_1",
-      ]);
-
-      const country = getComponent(addressComponents, ["country"]) || "India";
-
-      const cityNormalized = normalizeCity(city);
-
-      if (!cityNormalized) {
-        console.error("Unable to determine city for selected place");
-        return;
-      }
-
-      const selectedLocation = {
-        placeId: place.id || "",
-        placeName: place.displayName || "",
-        address: place.formattedAddress || "",
-        city,
-        cityNormalized,
-        state,
-        country,
-        latitude: location.lat(),
-        longitude: location.lng(),
-      };
-
-      selectedPlaceRef.current = true;
-
-      setInputValue(selectedLocation.placeName || selectedLocation.address);
-
-      onPlaceSelect?.(selectedLocation);
-
-      setSessionToken(new places.AutocompleteSessionToken());
-    } catch (error) {
-      console.error("Place Selection Error:", error);
-      setIsOpen(false);
-      setSuggestions([]);
-    } finally {
-      setIsLoading(false);
     }
+
+    const cityNormalized = normalizeCity(city);
+
+    const selectedLocation = {
+      placeId: feature.id || "",
+      placeName: feature.text || "",
+      address: feature.place_name || "",
+      city,
+      cityNormalized,
+      state,
+      country,
+      latitude,
+      longitude,
+    };
+
+    selectedPlaceRef.current = true;
+    setInputValue(selectedLocation.placeName || selectedLocation.address);
+    onPlaceSelect?.(selectedLocation);
   };
 
   return (
@@ -288,15 +192,9 @@ function LocationAutocomplete({
         <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
           <div className="max-h-72 overflow-y-auto p-1.5">
             {suggestions.map((suggestion) => {
-              const prediction = suggestion.placePrediction;
-
-              if (!prediction) {
-                return null;
-              }
-
               return (
                 <button
-                  key={prediction.placeId}
+                  key={suggestion.id}
                   type="button"
                   onMouseDown={(event) => {
                     event.preventDefault();
@@ -310,11 +208,11 @@ function LocationAutocomplete({
 
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-slate-900">
-                      {prediction.mainText?.text || ""}
+                      {suggestion.text || ""}
                     </p>
 
                     <p className="mt-0.5 truncate text-xs text-slate-500">
-                      {prediction.secondaryText?.text || ""}
+                      {suggestion.place_name?.replace(suggestion.text + ", ", "") || ""}
                     </p>
                   </div>
                 </button>
@@ -323,7 +221,7 @@ function LocationAutocomplete({
           </div>
 
           <div className="border-t border-slate-100 px-3 py-2 text-right text-[10px] text-slate-400">
-            Powered by Google
+            Powered by Mapbox
           </div>
         </div>
       )}
