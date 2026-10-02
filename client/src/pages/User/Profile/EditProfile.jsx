@@ -1,9 +1,6 @@
-import api from "@/services/Api";
 import React, { useEffect, useState } from "react";
-import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Camera, Loader2, Lock } from "lucide-react";
-
 import api from "@/services/Api";
 import { getImageUrl } from "@/lib/utils";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -40,24 +37,8 @@ function EditProfile() {
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
-    getProfile();
-  }, []);
     let isMounted = true;
 
-  const getProfile = async () => {
-    try {
-      const res = await api.get("/profile");
-      const user = res.data.user;
-      setFormData({
-        firstName: user.firstName || "",
-        lastName: user.lastName || "",
-        email: user.email || "",
-        phoneNumber: user.phoneNumber || "",
-        gender: user.gender || "",
-        dob: user.dob ? user.dob.split("T")[0] : "",
-      });
-      if (user.profileImage) {
-        setImagePreview(`http://localhost:8081/${user.profileImage}`);
     const loadProfile = async () => {
       try {
         const res = await api.get("/profile");
@@ -79,10 +60,6 @@ function EditProfile() {
       } catch (error) {
         console.error("Failed to load profile:", error);
       }
-    } catch (error) {
-      console.log(error);
-    }
-  };
     };
 
     loadProfile();
