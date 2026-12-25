@@ -20,7 +20,6 @@ const MIN_AGE = 18;
 
 function CompleteProfile() {
   const navigate = useNavigate();
-  const [profileImage, setProfileImage] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
   const [gender, setGender] = useState("");
   const [dob, setDob] = useState("");
